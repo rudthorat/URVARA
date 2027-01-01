@@ -23,6 +23,20 @@ def load_legacy_model():
     if not match:
         raise RuntimeError("Original embedded model (leafpack) was not found in static/index.html")
     pack = json.loads(match.group(1))
+
+    # The embedded legacy model was exported with an `optional` InputLayer
+    # field that legacy tf_keras does not accept. It is not needed to build
+    # this model, so remove it recursively before deserializing.
+    def strip_unsupported_config(value):
+        if isinstance(value, dict):
+            value.pop("optional", None)
+            for child in value.values():
+                strip_unsupported_config(child)
+        elif isinstance(value, list):
+            for child in value:
+                strip_unsupported_config(child)
+
+    strip_unsupported_config(pack["topology"])
     model = tf_keras.models.model_from_json(json.dumps(pack["topology"]))
     raw, offset, weights = base64.b64decode(pack["w"]), 0, {}
     for spec in pack["specs"]:
